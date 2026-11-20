@@ -7,22 +7,14 @@ import org.apache.poi.xssf.eventusermodel.XSSFSheetXMLHandler;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.util.XMLHelper;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.xml.sax.InputSource;
 import org.xml.sax.XMLReader;
 import java.io.InputStream;
 import static school.sptech.Titulos.converterDouble;
 
-
 public class LerSeries {
 
     public static void ler(InserirTituloJDBC jdbc) {
-
-        DBConnectionProvider dbConnectionProvider =
-                new DBConnectionProvider();
-
-        JdbcTemplate connection =
-                dbConnectionProvider.getConnection();
 
         String caminho = "src/main/resources/flixview_catalogo_completo.xlsx";
 
@@ -49,7 +41,6 @@ public class LerSeries {
                         celulas[coluna] = valor;
                     }
                 }
-
 
                 public void endRow(int numeroLinha) {
 
@@ -83,7 +74,7 @@ public class LerSeries {
             }
 
         } catch (Exception e) {
-            Main.logErro("[ERRO] Falha ao ler a planilha: " + e.getMessage());
+            Main.logErro("LerSeries", 2, "[ERRO] Falha ao ler a planilha: " + e.getMessage());
             throw new RuntimeException(Main.getDataHora() + "[ERRO] Falha durante a leitura do catálogo.", e);
         }
     }

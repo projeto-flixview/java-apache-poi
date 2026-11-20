@@ -7,26 +7,14 @@ import org.apache.poi.xssf.eventusermodel.XSSFSheetXMLHandler;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.util.XMLHelper;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.xml.sax.InputSource;
 import org.xml.sax.XMLReader;
 import java.io.InputStream;
 import static school.sptech.Titulos.converterDouble;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 public class LerFilmes {
 
-    public static void ler(InserirTituloJDBC jdbc){
-
-        LocalDateTime dtAv = LocalDateTime.now();
-        DateTimeFormatter formatado = DateTimeFormatter.ofPattern("HH:mm:ss dd/MM/yyyy");
-
-        DBConnectionProvider dbConnectionProvider =
-                new DBConnectionProvider();
-
-        JdbcTemplate connection =
-                dbConnectionProvider.getConnection();
+    public static void ler(InserirTituloJDBC jdbc) {
 
         String caminho = "src/main/resources/flixview_catalogo_completo.xlsx";
 
@@ -71,17 +59,18 @@ public class LerFilmes {
                             celulas[11], celulas[15]);
 
                     jdbc.inserir(filme);
-;                }
+                }
 
             };
 
             leitorXml.setContentHandler(new XSSFSheetXMLHandler(null, strings, dados, new DataFormatter(), false));
 
-            try (InputStream planilha = leitor.getSheetsData().next()) {leitorXml.parse(new InputSource(planilha));
+            try (InputStream planilha = leitor.getSheetsData().next()) {
+                leitorXml.parse(new InputSource(planilha));
             }
 
         } catch (Exception e) {
-            Main.logErro("[ERRO] Falha ao ler a planilha: " + e.getMessage());
+            Main.logErro("LerFilmes", 2, "[ERRO] Falha ao ler a planilha: " + e.getMessage());
             throw new RuntimeException(Main.getDataHora() + "[ERRO] Erro durante a leitura do catálogo.", e);
         }
     }

@@ -1,9 +1,13 @@
 package school.sptech;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 public class Main {
+
+    private static JdbcTemplate logConnection;
 
     public static void main(String[] args) {
 
@@ -14,13 +18,15 @@ public class Main {
             log("[INFO] Iniciando conexão com o banco de dados...");
             DBConnectionProvider banco = new DBConnectionProvider();
 
-            InserirTituloJDBC jdbc = new InserirTituloJDBC(banco.getConnection());
+            JdbcTemplate connection = banco.getConnection();
+            logConnection = connection;
+
+            InserirTituloJDBC jdbc = new InserirTituloJDBC(connection);
 
             log("[INFO] Iniciando importação do catálogo de Filmes...");
             LerFilmes.ler(jdbc);
             System.out.println();
             log("[INFO] Importação do catálogo de Filmes finalizada.");
-
 
             log("[INFO] Iniciando importação do catálogo de Séries...");
             LerSeries.ler(jdbc);
@@ -29,23 +35,35 @@ public class Main {
 
             log("[INFO] Processo finalizado com sucesso!");
         } catch (Exception e) {
-        logErro("[ERRO] Falha na importação do catálogo. Operação Finalizada!");
-        e.printStackTrace();
-        System.exit(1);
+            logErro("[ERRO] Falha na importação do catálogo. Operação Finalizada!");
+            e.printStackTrace();
+            System.exit(1);
         }
 
     }
 
     public static void log(String mensagem) {
-
         if (!mensagem.isBlank()) {
             System.out.println(getDataHora() + " " + mensagem);
+            registrarLog(mensagem, "SUCESSO", "Main", 5);
         }
     }
 
     public static void logErro(String mensagem) {
-
         System.err.println(getDataHora() + " " + mensagem);
+        registrarLog(mensagem, "FALHA", "Main", 4);
+    }
+
+    public static void logErro(String source, int typeLog, String mensagem) {
+        System.err.println(getDataHora() + " " + mensagem);
+        registrarLog(mensagem, "FALHA", source, typeLog);
+    }
+
+    private static void registrarLog(String msg, String statusLog, String source, int typeLog) {
+        if (logConnection != null) {
+            String sql = "INSERT INTO log_Java (msg, statusLog, created_by, source, typeLog) VALUES (?, ?, ?, ?, ?)";
+            logConnection.update(sql, msg, statusLog, "sistema", source, typeLog);
+        }
     }
 
     public static String getDataHora() {
