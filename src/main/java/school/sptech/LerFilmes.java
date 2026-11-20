@@ -64,10 +64,11 @@ public class LerFilmes {
                         return;
                     } // tirar dps, apenas pra teste
 
-                    Titulos filme = new Titulos(
-                            Integer.valueOf(celulas[0]), celulas[1], celulas[2], celulas[3], celulas[4], celulas[5], converterDouble(celulas[7]),
-                            Integer.valueOf(celulas[8]), converterDouble(celulas[9]), celulas[10], celulas[14], celulas[15], celulas[16],
-                            celulas[17], celulas[19], celulas[20], celulas[21], celulas[26], celulas[11]);
+                    Titulos filme = new Filme(
+                            Integer.valueOf(celulas[0]), celulas[1], celulas[2], celulas[3], celulas[4], celulas[5],
+                            converterDouble(celulas[7]), Integer.valueOf(celulas[8]), converterDouble(celulas[9]),
+                            celulas[10], celulas[14], celulas[19], celulas[20], celulas[21], celulas[26],
+                            celulas[11], celulas[15]);
 
                     jdbc.inserir(filme);
 ;                }

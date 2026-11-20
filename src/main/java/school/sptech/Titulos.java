@@ -12,19 +12,16 @@ public class Titulos {
     private Double popularidade;
     private String generos;
     private String classificacao;
-    private String duracao;
-    private String temporadas;
-    private String totalEps;
     private String diretores;
     private String roteiristas;
     private String elenco;
     private String camPoster;
     private String linguagemOrig;
 
-
     public Titulos(Integer id, String tipo, String titulo, String tituloOrig, String sinopse,
-                   String dtLancamento, Double nota, Integer qtdVotos, Double popularidade, String generos, String classificacao,
-                   String duracao, String temporadas, String totalEps, String diretores, String roteiristas, String elenco, String camPoster, String linguagemOrig) {
+                   String dtLancamento, Double nota, Integer qtdVotos, Double popularidade,
+                   String generos, String classificacao, String diretores, String roteiristas,
+                   String elenco, String camPoster, String linguagemOrig) {
         this.id = id;
         this.tipo = tipo;
         this.titulo = titulo;
@@ -36,9 +33,6 @@ public class Titulos {
         this.popularidade = popularidade;
         this.generos = generos;
         this.classificacao = classificacao;
-        this.duracao = duracao;
-        this.temporadas = temporadas;
-        this.totalEps = totalEps;
         this.diretores = diretores;
         this.roteiristas = roteiristas;
         this.elenco = elenco;
@@ -117,6 +111,14 @@ public class Titulos {
         this.qtdVotos = qtdVotos;
     }
 
+    public Double getPopularidade() {
+        return popularidade;
+    }
+
+    public void setPopularidade(Double popularidade) {
+        this.popularidade = popularidade;
+    }
+
     public String getGeneros() {
         return generos;
     }
@@ -131,14 +133,6 @@ public class Titulos {
 
     public void setClassificacao(String classificacao) {
         this.classificacao = classificacao;
-    }
-
-    public String getDuracao() {
-        return duracao;
-    }
-
-    public void setDuracao(String duracao) {
-        this.duracao = duracao;
     }
 
     public String getDiretores() {
@@ -165,30 +159,6 @@ public class Titulos {
         this.elenco = elenco;
     }
 
-    public String getTemporadas() {
-        return temporadas;
-    }
-
-    public void setTemporadas(String temporadas) {
-        this.temporadas = temporadas;
-    }
-
-    public String getTotalEps() {
-        return totalEps;
-    }
-
-    public void setTotalEps(String totalEps) {
-        this.totalEps = totalEps;
-    }
-
-    public Double getPopularidade() {
-        return popularidade;
-    }
-
-    public void setPopularidade(Double popularidade) {
-        this.popularidade = popularidade;
-    }
-
     public String getCamPoster() {
         return camPoster;
     }
@@ -205,4 +175,3 @@ public class Titulos {
         this.linguagemOrig = linguagemOrig;
     }
 }
-
