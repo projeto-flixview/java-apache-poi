@@ -40,6 +40,51 @@ public class InserirTituloJDBC {
 
             salvarLog("Título inserido: " + titulo.getTitulo(), "SUCESSO", "InserirTituloJDBC", 3);
 
+            if (titulo.getDiretores() != null && !titulo.getDiretores().isBlank()) {
+                String[] diretores = titulo.getDiretores().split(",");
+
+                for (String diretor : diretores) {
+                    String nomeDiretor = diretor.trim();
+                    String sqlDiretor = "SELECT idDiretor FROM diretores WHERE nome = ?";
+                    List<Integer> ids = connection.queryForList(sqlDiretor, Integer.class, nomeDiretor);
+
+                    if (ids.isEmpty()){
+                        String sqlNewDiretor = "INSERT INTO diretores (nome) VALUES (?)";
+                        connection.update(sqlNewDiretor, nomeDiretor);
+                        String msg = "Diretor " + nomeDiretor + " inserido no banco";
+                        Main.log(msg);
+                        salvarLog(msg, "SUCESSO", "InserirTituloJDBC", 3);
+                        ids = connection.queryForList(sqlDiretor, Integer.class, nomeDiretor);
+                    }
+
+                    Integer idDiretor = ids.get(0);
+                    String sqlRelacao = "INSERT INTO titulo_diretores (fkTitulo, fkDiretor) VALUES (?, ?)";
+                    connection.update(sqlRelacao, titulo.getId(), idDiretor);
+;                }
+            }
+            if (titulo.getElenco() != null && !titulo.getElenco().isBlank()) {
+                String[] elenco = titulo.getElenco().split(",");
+
+                for (String ator : elenco) {
+                    String nomeAtor = ator.trim();
+                    String sqlAtor = "SELECT idAtor FROM elenco WHERE nome = ?";
+                    List<Integer> ids = connection.queryForList(sqlAtor, Integer.class, nomeAtor);
+
+                    if (ids.isEmpty()){
+                        String sqlNewAtor = "INSERT INTO elenco (nome) VALUES (?)";
+                        connection.update(sqlNewAtor, nomeAtor);
+                        String msg = "Ator " + nomeAtor + " inserido no banco";
+                        Main.log(msg);
+                        salvarLog(msg, "SUCESSO", "InserirTituloJDBC", 3);
+                        ids = connection.queryForList(sqlAtor, Integer.class, nomeAtor);
+                    }
+
+                    Integer idElenco = ids.get(0);
+                    String sqlRelacao = "INSERT INTO titulo_elenco (fkTitulo, fkElenco) VALUES (?, ?)";
+                    connection.update(sqlRelacao, titulo.getId(), idElenco);
+                }
+            }
+
             if (titulo.getGeneros() != null && !titulo.getGeneros().isBlank()) {
                 String[] generos = titulo.getGeneros().split(",");
 
