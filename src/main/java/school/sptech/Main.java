@@ -21,6 +21,11 @@ public class Main {
             JdbcTemplate connection = banco.getConnection();
             logConnection = connection;
 
+            SlackOutboxWorker outboxWorker = new SlackOutboxWorker(connection, new SlackNotifier());
+            outboxWorker.start();
+            Runtime.getRuntime().addShutdownHook(new Thread(outboxWorker::stop, "slack-outbox-shutdown"));
+            log("[INFO] Monitor da fila de notificações Slack iniciado.");
+
             InserirTituloJDBC jdbc = new InserirTituloJDBC(connection);
 
             log("[INFO] Iniciando importação do catálogo de Filmes...");

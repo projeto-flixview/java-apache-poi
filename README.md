@@ -52,22 +52,81 @@ A aplicação utiliza as tabelas responsáveis pelo armazenamento dos títulos, 
 
 Antes de executar o importador, verifique se a estrutura do banco está compatível com os comandos SQL utilizados pela aplicação.
 
-### 3. Configure a conexão com o banco
+### 3. Configure o banco de dados e as notificações Slack
 
-Acesse a classe:
+Configure estas variáveis no ambiente em que o importador será executado:
 
-```bash
-src/main/java/school/sptech/DBConnectionProvider.java
+| Variável | Obrigatória | Padrão / finalidade |
+| --- | --- | --- |
+| `DB_URL` | Não | `jdbc:mysql://localhost:3306/flixview` |
+| `DB_USER` | Sim | Usuário do MySQL |
+| `DB_PASSWORD` | Sim | Senha do MySQL |
+| `SLACK_WEBHOOK_URL` | Não | URL privada do Incoming Webhook. Se ausente, a importação segue sem notificações. |
+
+No PowerShell, defina-as somente para a sessão atual antes de executar:
+
+```powershell
+$env:DB_USER = "<usuario>"
+$env:DB_PASSWORD = "<senha>"
+$env:SLACK_WEBHOOK_URL = "<URL privada do Incoming Webhook>"
 ```
 
-Configure as informações de conexão com o MySQL:
+Não salve credenciais ou a URL do webhook no código, no README ou no Git. Uma credencial MySQL estava anteriormente escrita em `DBConnectionProvider`; ela foi removida do código. Como já esteve exposta no repositório, troque essa senha no MySQL e atualize o ambiente local. Remover o valor do arquivo atual não o apaga do histórico Git.
+
+As notificações são enviadas somente após a inserção de um título novo e seus relacionamentos. Duplicatas não geram mensagens. Falhas, respostas inválidas ou ausência de configuração do Slack são registradas no console e não interrompem a importação.
+
+### Fila de notificações para inserções diretas no MySQL
+
+O banco possui uma única tabela de títulos: `titulo`, cuja chave primária é `idTitulo`. Filmes e séries são distinguidos pelos campos existentes `episodes` e `seasons`: quando pelo menos um deles possui valor, o registro é tratado como série. O importador também persiste esses campos para que a trigger classifique corretamente séries importadas da planilha.
+
+Antes de iniciar o Java, aplique uma vez a migração no banco `flixview`, usando um cliente MySQL conectado com permissão para criar tabela e trigger. Execute na raiz de `java-apache-poi`:
+
 ```bash
-basicDataSource.setUrl("jdbc:mysql://<IP_local>/<nome_banco>");
-basicDataSource.setUsername("seu_usuario");
-basicDataSource.setPassword("sua_senha");
+mysql --user="$DB_USER" --password flixview < src/main/resources/sql/notification_outbox.sql
 ```
 
-Substitua os valores pelas credenciais correspondentes ao seu ambiente.
+A trigger `AFTER INSERT` grava a notificação em `notification_outbox` na mesma transação do título. Ela não chama serviços externos. O worker Java consulta a fila a cada cinco segundos, reivindica cada evento com lease, e marca `SENT` somente após a confirmação `ok` do Slack. Em falhas, mantém o evento como `PENDING` e tenta novamente após 30 segundos. Se o processo cair enquanto envia, um evento `PROCESSING` volta a ser elegível quando seu lease de 60 segundos expira. Eventos enviados permanecem na tabela e não são reprocessados após reinicialização.
+
+Incoming Webhooks não oferecem uma chave de idempotência: se o Slack aceitar a mensagem e o processo cair antes de gravar `SENT`, uma retentativa pode ocasionalmente duplicá-la. O lease evita que duas instâncias processem simultaneamente a mesma linha durante uma operação normal, mas não elimina essa janela.
+
+Configure o Incoming Webhook do workspace para o canal `#flixview-alertas`; o webhook deve apontar para esse canal no Slack.
+
+O worker é iniciado junto com a importação e mantém o processo Java ativo após a leitura dos arquivos. Para manter o monitoramento, deixe esse processo/JAR em execução; em um servidor, use o gerenciador de serviços do sistema (por exemplo, systemd ou Windows Service) para iniciar e reiniciar o processo. Configure `SLACK_WEBHOOK_URL`, `DB_USER` e `DB_PASSWORD` no ambiente desse serviço, sem colocar os valores no comando ou em arquivos versionados.
+
+### Teste manual da fila
+
+Depois de aplicar a migração e iniciar o JAR com o webhook configurado, use IDs que ainda não existam (`idTitulo` é a chave primária). Estes exemplos inserem somente as colunas existentes no DDL; os demais campos aceitam `NULL`.
+
+Verifique primeiro que os IDs de teste estão livres:
+
+```sql
+SELECT idTitulo FROM titulo WHERE idTitulo IN (2147483000, 2147483001);
+```
+
+Insira um filme diretamente:
+
+```sql
+INSERT INTO titulo (idTitulo, title, release_date)
+VALUES (2147483000, 'Teste Outbox - Filme', '2020-01-02');
+```
+
+Insira uma série diretamente, indicando temporadas/episódios:
+
+```sql
+INSERT INTO titulo (idTitulo, title, release_date, episodes, seasons)
+VALUES (2147483001, 'Teste Outbox - Série', '2021-03-04', 8, 1);
+```
+
+Confirme o tipo e o estado das notificações:
+
+```sql
+SELECT id, title_id, title, title_type, status, attempt_count, created_at, sent_at, last_error
+FROM notification_outbox
+WHERE title_id IN (2147483000, 2147483001)
+ORDER BY id;
+```
+
+Após `SENT`, aguarde pelo menos mais dois ciclos de verificação e consulte novamente: as linhas devem continuar `SENT` e o Slack não deve receber outra mensagem. Para testar uma falha, interrompa temporariamente a conectividade do processo Java com Slack, insira um título com outro ID livre e consulte a fila: após a tentativa falha, o estado deve voltar a `PENDING`, com `attempt_count` incrementado e `last_error` preenchido. Restaure a conectividade e confirme que a linha passa a `SENT`. Esses testes manuais dependem do MySQL, do Slack e do processo Java configurados no ambiente.
 
 
 ### 4. Disponibilize a planilha Excel no S3
