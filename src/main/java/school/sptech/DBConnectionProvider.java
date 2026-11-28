@@ -12,11 +12,19 @@ public class DBConnectionProvider {
     public DBConnectionProvider() {
         BasicDataSource basicDataSource = new BasicDataSource();
         basicDataSource.setDriverClassName("com.mysql.cj.jdbc.Driver");
-        basicDataSource.setUrl("jdbc:mysql://localhost:3306/flixview");
-        basicDataSource.setUsername("root");
-        basicDataSource.setPassword("978v213dRr_23");
+        basicDataSource.setUrl(System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/flixview"));
+        basicDataSource.setUsername(obterVariavelObrigatoria("DB_USER"));
+        basicDataSource.setPassword(obterVariavelObrigatoria("DB_PASSWORD"));
 
         this.dataSource = basicDataSource;
+    }
+
+    private String obterVariavelObrigatoria(String nome) {
+        String valor = System.getenv(nome);
+        if (valor == null || valor.isBlank()) {
+            throw new IllegalStateException("Configure a variável de ambiente " + nome + ".");
+        }
+        return valor;
     }
 
     public JdbcTemplate getConnection() {
