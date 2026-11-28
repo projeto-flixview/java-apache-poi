@@ -7,7 +7,7 @@ import java.util.List;
 
 public class InserirTituloJDBC {
 
-    private JdbcTemplate connection;
+    private final JdbcTemplate connection;
     private int filmesInseridos = 0;
     private int seriesInseridas = 0;
 
@@ -16,16 +16,24 @@ public class InserirTituloJDBC {
     }
 
     public void inserir(Titulos titulo) {
-        String sqlTitulo = "INSERT INTO titulo (idTitulo, title, original_title, original_language, overview, popularity, poster_path, release_date, vote_average, vote_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sqlTitulo = "INSERT INTO titulo (idTitulo, title, original_title, original_language, overview, popularity, poster_path, release_date, vote_average, vote_count, episodes, seasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         Date data = null;
         String sqlVerificar = "SELECT COUNT(*) FROM titulo WHERE idTitulo = ?";
         Integer quantidade = connection.queryForObject(sqlVerificar, Integer.class, titulo.getId());
+        Integer episodes = null;
+        Integer seasons = null;
+
+        if (titulo instanceof Serie) {
+            Serie serie = (Serie) titulo;
+            episodes = converterContagem(serie.getTotalEps());
+            seasons = converterContagem(serie.getTemporadas());
+        }
 
         if (titulo.getDtLancamento() != null && !titulo.getDtLancamento().isBlank()) {
             data = Date.valueOf(titulo.getDtLancamento());
         }
 
-        if (quantidade == 0) {
+        if (Integer.valueOf(0).equals(quantidade)) {
             connection.update(sqlTitulo,
                     titulo.getId(),
                     titulo.getTitulo(),
@@ -36,7 +44,9 @@ public class InserirTituloJDBC {
                     titulo.getCamPoster(),
                     data,
                     titulo.getNota(),
-                    titulo.getQtdVotos());
+                    titulo.getQtdVotos(),
+                    episodes,
+                    seasons);
 
             salvarLog("Título inserido: " + titulo.getTitulo(), "SUCESSO", "InserirTituloJDBC", 3);
 
@@ -114,6 +124,10 @@ public class InserirTituloJDBC {
         } else {
             Main.log("[INFO] Título " + titulo.getTitulo() + " já cadastrado no Banco de Dados...");
         }
+    }
+
+    private Integer converterContagem(String valor) {
+        return valor == null || valor.isBlank() ? null : Integer.valueOf(valor);
     }
 
     private void salvarLog(String msg, String statusLog, String source, int typeLog) {
