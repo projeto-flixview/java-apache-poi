@@ -30,7 +30,7 @@ public class Main {
             Runtime.getRuntime().addShutdownHook(new Thread(outboxWorker::stop, "slack-outbox-shutdown"));
             log("[INFO] Monitor da fila de notificações Slack iniciado.");
 
-            InserirTituloJDBC jdbc = new InserirTituloJDBC(connection);
+            InserirTituloJDBC jdbc = banco.getInserirTitulo();
 
             log("[INFO] Iniciando importação do catálogo de Filmes...");
             LerFilmes.ler(jdbc);

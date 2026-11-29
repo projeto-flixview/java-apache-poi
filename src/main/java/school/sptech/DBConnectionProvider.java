@@ -8,6 +8,7 @@ import javax.sql.DataSource;
 public class DBConnectionProvider {
 
     private final DataSource dataSource;
+    private final InserirTituloJDBC inserirTitulo;
 
     public DBConnectionProvider() {
         BasicDataSource basicDataSource = new BasicDataSource();
@@ -17,6 +18,9 @@ public class DBConnectionProvider {
         basicDataSource.setPassword(obterVariavelObrigatoria("DB_PASSWORD"));
 
         this.dataSource = basicDataSource;
+
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        this.inserirTitulo = new InserirTituloJDBC(jdbcTemplate);
     }
 
     private String obterVariavelObrigatoria(String nome) {
@@ -29,5 +33,9 @@ public class DBConnectionProvider {
 
     public JdbcTemplate getConnection() {
         return new JdbcTemplate(dataSource);
+    }
+
+    public InserirTituloJDBC getInserirTitulo() {
+        return inserirTitulo;
     }
 }
