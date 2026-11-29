@@ -1,6 +1,7 @@
 package school.sptech;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import software.amazon.awssdk.services.s3.S3Client;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -10,6 +11,9 @@ public class Main {
     private static JdbcTemplate logConnection;
 
     public static void main(String[] args) {
+
+        S3Client s3Client = new S3Provider().getS3Client();
+        String bucketName = "s3-flixview-bd";
 
         System.out.println("FLIXVIEW\n\n");
 
