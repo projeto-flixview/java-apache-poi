@@ -1,4 +1,3 @@
-
 package school.sptech;
 
 import org.apache.poi.openxml4j.opc.OPCPackage;
@@ -11,100 +10,73 @@ import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.util.XMLHelper;
 import org.xml.sax.InputSource;
 import org.xml.sax.XMLReader;
-import software.amazon.awssdk.core.sync.ResponseTransformer;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.InputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static school.sptech.Titulos.converterDouble;
 
 public class LerSeries {
 
-    public static void ler(InserirTituloJDBC jdbc) {
+    public static void ler(InserirTituloJDBC jdbc, Path arquivo) {
 
         ZipSecureFile.setMaxEntrySize(200L * 1024 * 1024);
 
-        Path arquivo = null;
+        try (OPCPackage pacote = OPCPackage.open(arquivo.toFile())) {
 
-        try {
-            arquivo = Files.createTempFile("flixview-", ".xlsx");
+            XSSFReader leitor = new XSSFReader(pacote);
+            ReadOnlySharedStringsTable strings = new ReadOnlySharedStringsTable(pacote);
 
-            try (S3Client s3 = new S3Provider().getS3Client()) {
+            XMLReader leitorXml = XMLHelper.newXMLReader();
 
-                Files.delete(arquivo);
+            XSSFSheetXMLHandler.SheetContentsHandler dados =
+                    new XSSFSheetXMLHandler.SheetContentsHandler() {
 
-                s3.getObject(
-                        GetObjectRequest.builder()
-                                .bucket("s3-flixview-bd")
-                                .key("flixview_catalogo_completo.xlsx")
-                                .build(),
-                        ResponseTransformer.toFile(arquivo)
-                );
+                        String[] celulas = new String[29];
 
-                try (OPCPackage pacote = OPCPackage.open(arquivo.toFile())) {
+                        public void startRow(int numeroLinha) {
+                            celulas = new String[29];
+                        }
 
-                    XSSFReader leitor = new XSSFReader(pacote);
-                    ReadOnlySharedStringsTable strings = new ReadOnlySharedStringsTable(pacote);
+                        public void cell(String referencia, String valor,
+                                         org.apache.poi.xssf.usermodel.XSSFComment comentario) {
 
-                    XMLReader leitorXml = XMLHelper.newXMLReader();
+                            int coluna = new CellReference(referencia).getCol();
 
-                    XSSFSheetXMLHandler.SheetContentsHandler dados =
-                            new XSSFSheetXMLHandler.SheetContentsHandler() {
+                            if (coluna < celulas.length) {
+                                celulas[coluna] = valor;
+                            }
+                        }
 
-                                String[] celulas = new String[29];
+                        public void endRow(int numeroLinha) {
 
-                                public void startRow(int numeroLinha) {
-                                    celulas = new String[29];
-                                }
+                            if (numeroLinha == 0) {
+                                return;
+                            }
 
-                                public void cell(String referencia, String valor,
-                                                 org.apache.poi.xssf.usermodel.XSSFComment comentario) {
+                            Titulos serie = new Serie(
+                                    Integer.valueOf(celulas[0]), celulas[1], celulas[2],
+                                    celulas[3], celulas[4], celulas[5],
+                                    converterDouble(celulas[7]), Integer.valueOf(celulas[8]),
+                                    converterDouble(celulas[9]), celulas[10], celulas[14],
+                                    celulas[19], celulas[20], celulas[21], celulas[26],
+                                    celulas[11], celulas[16], celulas[17]
+                            );
 
-                                    int coluna = new CellReference(referencia).getCol();
+                            jdbc.inserir(serie);
+                        }
+                    };
 
-                                    if (coluna < celulas.length) {
-                                        celulas[coluna] = valor;
-                                    }
-                                }
+            leitorXml.setContentHandler(
+                    new XSSFSheetXMLHandler(null, strings, dados, new DataFormatter(), false)
+            );
 
-                                public void endRow(int numeroLinha) {
+            var planilhas = leitor.getSheetsData();
 
-                                    if (numeroLinha == 0) {
-                                        return;
-                                    }
+            planilhas.next();
 
-                                    if (numeroLinha > 10) {
-                                        return;
-                                    } // tirar depois do teste
-
-                                    Titulos serie = new Serie(
-                                            Integer.valueOf(celulas[0]), celulas[1], celulas[2],
-                                            celulas[3], celulas[4], celulas[5],
-                                            converterDouble(celulas[7]), Integer.valueOf(celulas[8]),
-                                            converterDouble(celulas[9]), celulas[10], celulas[14],
-                                            celulas[19], celulas[20], celulas[21], celulas[26],
-                                            celulas[11], celulas[16], celulas[17]
-                                    );
-
-                                    jdbc.inserir(serie);
-                                }
-                            };
-
-                    leitorXml.setContentHandler(
-                            new XSSFSheetXMLHandler(null, strings, dados, new DataFormatter(), false)
-                    );
-
-                    var planilhas = leitor.getSheetsData();
-
-                    planilhas.next();
-
-                    try (InputStream planilha = planilhas.next()) {
-                        leitorXml.parse(new InputSource(planilha));
-                    }
-                }
+            try (InputStream planilha = planilhas.next()) {
+                leitorXml.parse(new InputSource(planilha));
             }
 
         } catch (Exception e) {
@@ -114,16 +86,6 @@ public class LerSeries {
             throw new RuntimeException(
                     Main.getDataHora() + "[ERRO] Falha durante a leitura do catálogo.", e
             );
-
-        } finally {
-            if (arquivo != null) {
-                try {
-                    Files.deleteIfExists(arquivo);
-                } catch (Exception e) {
-                    Main.logErro("LerSeries", 2,
-                            "[ERRO] Falha ao excluir arquivo temporário: " + e.getMessage());
-                }
-            }
         }
     }
 }

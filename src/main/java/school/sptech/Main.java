@@ -1,10 +1,17 @@
 package school.sptech;
 
 import org.springframework.jdbc.core.JdbcTemplate;
-import software.amazon.awssdk.services.s3.S3Client;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.UUID;
 
 public class Main {
 
@@ -12,8 +19,9 @@ public class Main {
 
     public static void main(String[] args) {
 
-        S3Client s3Client = new S3Provider().getS3Client();
-        String bucketName = "s3-flixview-bd";
+        Path arquivo = null;
+        int codigoSaida = 0;
+        String eventKey = "poi-import-" + UUID.randomUUID();
 
         System.out.println("FLIXVIEW\n\n");
 
@@ -25,30 +33,139 @@ public class Main {
             JdbcTemplate connection = banco.getConnection();
             logConnection = connection;
 
-            SlackOutboxWorker outboxWorker = new SlackOutboxWorker(connection, new SlackNotifier());
-            outboxWorker.start();
-            Runtime.getRuntime().addShutdownHook(new Thread(outboxWorker::stop, "slack-outbox-shutdown"));
-            log("[INFO] Monitor da fila de notificações Slack iniciado.");
-
             InserirTituloJDBC jdbc = banco.getInserirTitulo();
 
+            log("[INFO] Baixando catálogo do S3...");
+            S3Provider s3Provider = new S3Provider();
+
+            arquivo = s3Provider.baixarArquivo(
+                    "s3-flixview-bd",
+                    "flixview_catalogo_completo.xlsx"
+            );
+
+            log("[INFO] Download do catálogo finalizado.");
+
             log("[INFO] Iniciando importação do catálogo de Filmes...");
-            LerFilmes.ler(jdbc);
+            LerFilmes.ler(jdbc, arquivo);
             System.out.println();
             log("[INFO] Importação do catálogo de Filmes finalizada.");
 
             log("[INFO] Iniciando importação do catálogo de Séries...");
-            LerSeries.ler(jdbc);
+            LerSeries.ler(jdbc, arquivo);
             System.out.println();
             log("[INFO] Importação do catálogo de Séries finalizada.");
 
             log("[INFO] Processo finalizado com sucesso!");
+
+            enviarEvento(
+                    "PROCESSAMENTO_CONCLUIDO",
+                    eventKey,
+                    "\"dataHora\":\"" + escaparJson(LocalDateTime.now().toString()) + "\"," +
+                            "\"resultado\":\"Concluído com sucesso\"," +
+                            "\"inseridos\":" + (jdbc.getFilmesInseridos() + jdbc.getSeriesInseridas()) + "," +
+                            "\"atualizados\":0," +
+                            "\"processados\":" + jdbc.getTitulosProcessados()
+            );
+
         } catch (Exception e) {
-            logErro("[ERRO] Falha na importação do catálogo. Operação Finalizada!");
+
+            codigoSaida = 1;
+
+            try {
+                logErro("[ERRO] Falha na importação do catálogo. Operação finalizada!");
+            } catch (Exception erroLog) {
+                System.err.println("[ERRO] Não foi possível registrar o erro no banco.");
+            }
+
             e.printStackTrace();
-            System.exit(1);
+
+            enviarEvento(
+                    "FALHA_PROCESSAMENTO",
+                    eventKey,
+                    "\"dataHora\":\"" + escaparJson(LocalDateTime.now().toString()) + "\"," +
+                            "\"etapa\":\"Importação do catálogo\"," +
+                            "\"erro\":\"" + escaparJson(e.getMessage()) + "\"," +
+                            "\"situacao\":\"Falha na importação\""
+            );
+
+        } finally {
+
+            if (arquivo != null) {
+                try {
+                    Files.deleteIfExists(arquivo);
+                    log("[INFO] Arquivo temporário removido.");
+                } catch (Exception e) {
+                    System.err.println("[ERRO] Não foi possível remover o arquivo temporário: "
+                            + e.getMessage());
+                }
+            }
         }
 
+        if (codigoSaida != 0) {
+            System.exit(codigoSaida);
+        }
+    }
+
+    private static void enviarEvento(String tipo, String eventKey, String dados) {
+
+        try {
+            String url = System.getenv("FLIXVIEW_NOTIFICATION_EVENT_URL");
+            String secret = System.getenv("FLIXVIEW_NOTIFICATION_EVENT_SECRET");
+
+            if (url == null || url.isBlank()
+                    || secret == null || secret.isBlank()) {
+                throw new IllegalStateException(
+                        "Configure FLIXVIEW_NOTIFICATION_EVENT_URL e FLIXVIEW_NOTIFICATION_EVENT_SECRET."
+                );
+            }
+
+            String corpo = "{"
+                    + "\"tipo\":\"" + tipo + "\","
+                    + "\"eventKey\":\"" + eventKey + "\","
+                    + dados
+                    + "}";
+
+            HttpRequest requisicao = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json")
+                    .header("X-FlixView-Event-Secret", secret)
+                    .POST(HttpRequest.BodyPublishers.ofString(corpo))
+                    .build();
+
+            HttpClient cliente = HttpClient.newHttpClient();
+
+            HttpResponse<String> resposta = cliente.send(
+                    requisicao,
+                    HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (resposta.statusCode() < 200 || resposta.statusCode() >= 300) {
+                throw new IllegalStateException(
+                        "API retornou status HTTP " + resposta.statusCode()
+                );
+            }
+
+            System.out.println("[INFO] Evento " + tipo + " enviado para a API.");
+
+        } catch (Exception e) {
+            System.err.println("[ERRO] Não foi possível enviar o evento "
+                    + tipo + ": " + e.getMessage());
+        }
+    }
+
+    private static String escaparJson(String valor) {
+
+        if (valor == null) {
+            return "";
+        }
+
+        return valor
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
     }
 
     public static void log(String mensagem) {

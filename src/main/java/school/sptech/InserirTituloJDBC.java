@@ -10,12 +10,14 @@ public class InserirTituloJDBC {
     private final JdbcTemplate connection;
     private int filmesInseridos = 0;
     private int seriesInseridas = 0;
+    private int titulosProcessados = 0;
 
     public InserirTituloJDBC(JdbcTemplate connection) {
         this.connection = connection;
     }
 
     public void inserir(Titulos titulo) {
+        titulosProcessados++;
         String sqlTitulo = "INSERT INTO titulo (idTitulo, title, original_title, original_language, overview, popularity, poster_path, release_date, vote_average, vote_count, episodes, seasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         Date data = null;
         String sqlVerificar = "SELECT COUNT(*) FROM titulo WHERE idTitulo = ?";
@@ -133,5 +135,17 @@ public class InserirTituloJDBC {
     private void salvarLog(String msg, String statusLog, String source, int typeLog) {
         String sqlLog = "INSERT INTO log_Java (msg, statusLog, created_by, source, typeLog) VALUES (?, ?, ?, ?, ?)";
         connection.update(sqlLog, msg, statusLog, "sistema", source, typeLog);
+    }
+
+    public int getFilmesInseridos() {
+        return filmesInseridos;
+    }
+
+    public int getSeriesInseridas() {
+        return seriesInseridas;
+    }
+
+    public int getTitulosProcessados() {
+        return titulosProcessados;
     }
 }
