@@ -17,6 +17,8 @@ public class Main {
 
     private static JdbcTemplate logConnection;
 
+    private static final HttpClient CLIENTE_HTTP = HttpClient.newHttpClient();
+
     public static void main(String[] args) {
 
         Path arquivo = null;
@@ -57,15 +59,25 @@ public class Main {
 
             log("[INFO] Processo finalizado com sucesso!");
 
-            enviarEvento(
-                    "PROCESSAMENTO_CONCLUIDO",
-                    eventKey,
-                    "\"dataHora\":\"" + escaparJson(LocalDateTime.now().toString()) + "\"," +
-                            "\"resultado\":\"Concluído com sucesso\"," +
-                            "\"inseridos\":" + (jdbc.getFilmesInseridos() + jdbc.getSeriesInseridas()) + "," +
-                            "\"atualizados\":0," +
-                            "\"processados\":" + jdbc.getTitulosProcessados()
-            );
+            try {
+
+                enviarEvento(
+                        "PROCESSAMENTO_CONCLUIDO",
+                        eventKey,
+                        "\"dataHora\":\"" + escaparJson(LocalDateTime.now().toString()) + "\","
+                                + "\"resultado\":\"Concluído com sucesso\","
+                                + "\"inseridos\":" + (jdbc.getFilmesInseridos() + jdbc.getSeriesInseridas()) + ","
+                                + "\"atualizados\":0,"
+                                + "\"processados\":" + jdbc.getTitulosProcessados()
+                );
+
+            } catch (Exception erroEvento) {
+
+                codigoSaida = 2;
+
+                logErro("[ERRO] Importação concluída, mas não foi possível enviar a notificação.");
+                erroEvento.printStackTrace();
+            }
 
         } catch (Exception e) {
 
@@ -79,14 +91,22 @@ public class Main {
 
             e.printStackTrace();
 
-            enviarEvento(
-                    "FALHA_PROCESSAMENTO",
-                    eventKey,
-                    "\"dataHora\":\"" + escaparJson(LocalDateTime.now().toString()) + "\"," +
-                            "\"etapa\":\"Importação do catálogo\"," +
-                            "\"erro\":\"" + escaparJson(e.getMessage()) + "\"," +
-                            "\"situacao\":\"Falha na importação\""
-            );
+            try {
+
+                enviarEvento(
+                        "FALHA_PROCESSAMENTO",
+                        eventKey,
+                        "\"dataHora\":\"" + escaparJson(LocalDateTime.now().toString()) + "\","
+                                + "\"etapa\":\"Importação do catálogo\","
+                                + "\"erro\":\"" + escaparJson(e.getMessage()) + "\","
+                                + "\"situacao\":\"Falha na importação\""
+                );
+
+            } catch (Exception erroEvento) {
+
+                System.err.println("[ERRO] Não foi possível notificar a falha à API.");
+                erroEvento.printStackTrace();
+            }
 
         } finally {
 
@@ -106,52 +126,81 @@ public class Main {
         }
     }
 
-    private static void enviarEvento(String tipo, String eventKey, String dados) {
+    private static void enviarEvento(String tipo, String eventKey, String dados)
+            throws Exception {
 
-        try {
-            String url = System.getenv("FLIXVIEW_NOTIFICATION_EVENT_URL");
-            String secret = System.getenv("FLIXVIEW_NOTIFICATION_EVENT_SECRET");
+        String url = System.getenv("FLIXVIEW_NOTIFICATION_EVENT_URL");
+        String secret = System.getenv("FLIXVIEW_NOTIFICATION_EVENT_SECRET");
 
-            if (url == null || url.isBlank()
-                    || secret == null || secret.isBlank()) {
-                throw new IllegalStateException(
-                        "Configure FLIXVIEW_NOTIFICATION_EVENT_URL e FLIXVIEW_NOTIFICATION_EVENT_SECRET."
-                );
-            }
-
-            String corpo = "{"
-                    + "\"tipo\":\"" + tipo + "\","
-                    + "\"eventKey\":\"" + eventKey + "\","
-                    + dados
-                    + "}";
-
-            HttpRequest requisicao = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Content-Type", "application/json")
-                    .header("X-FlixView-Event-Secret", secret)
-                    .POST(HttpRequest.BodyPublishers.ofString(corpo))
-                    .build();
-
-            HttpClient cliente = HttpClient.newHttpClient();
-
-            HttpResponse<String> resposta = cliente.send(
-                    requisicao,
-                    HttpResponse.BodyHandlers.ofString()
+        if (url == null || url.isBlank()
+                || secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "Configure FLIXVIEW_NOTIFICATION_EVENT_URL e FLIXVIEW_NOTIFICATION_EVENT_SECRET."
             );
-
-            if (resposta.statusCode() < 200 || resposta.statusCode() >= 300) {
-                throw new IllegalStateException(
-                        "API retornou status HTTP " + resposta.statusCode()
-                );
-            }
-
-            System.out.println("[INFO] Evento " + tipo + " enviado para a API.");
-
-        } catch (Exception e) {
-            System.err.println("[ERRO] Não foi possível enviar o evento "
-                    + tipo + ": " + e.getMessage());
         }
+
+        String corpo = "{"
+                + "\"tipo\":\"" + tipo + "\","
+                + "\"eventKey\":\"" + eventKey + "\","
+                + dados
+                + "}";
+
+        Exception ultimoErro = null;
+
+        for (int tentativa = 1; tentativa <= 3; tentativa++) {
+
+            try {
+
+                HttpRequest requisicao = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .timeout(Duration.ofSeconds(10))
+                        .header("Content-Type", "application/json")
+                        .header("X-FlixView-Event-Secret", secret)
+                        .POST(HttpRequest.BodyPublishers.ofString(corpo))
+                        .build();
+
+                HttpResponse<String> resposta = CLIENTE_HTTP.send(
+                        requisicao,
+                        HttpResponse.BodyHandlers.ofString()
+                );
+
+                if (resposta.statusCode() < 200 || resposta.statusCode() >= 300) {
+                    throw new IllegalStateException(
+                            "API retornou status HTTP " + resposta.statusCode()
+                    );
+                }
+
+                System.out.println("[INFO] Evento " + tipo + " enviado para a API.");
+                return;
+
+            } catch (Exception e) {
+
+                ultimoErro = e;
+
+                System.err.println(
+                        "[AVISO] Tentativa " + tentativa
+                                + " de envio do evento " + tipo + " falhou: "
+                                + e.getMessage()
+                );
+
+                if (tentativa < 3) {
+                    try {
+                        Thread.sleep(tentativa * 2000L);
+                    } catch (InterruptedException erroInterrupcao) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(
+                                "Envio do evento interrompido.",
+                                erroInterrupcao
+                        );
+                    }
+                }
+            }
+        }
+
+        throw new IllegalStateException(
+                "Não foi possível enviar o evento " + tipo + " após 3 tentativas.",
+                ultimoErro
+        );
     }
 
     private static String escaparJson(String valor) {
