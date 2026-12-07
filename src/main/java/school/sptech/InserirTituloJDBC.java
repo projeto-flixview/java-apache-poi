@@ -10,14 +10,13 @@ public class InserirTituloJDBC {
     private final JdbcTemplate connection;
     private int filmesInseridos = 0;
     private int seriesInseridas = 0;
-    private int titulosProcessados = 0;
+    private int titulosProcessados   = 0;
 
     public InserirTituloJDBC(JdbcTemplate connection) {
         this.connection = connection;
     }
 
     public void inserir(Titulos titulo) {
-        titulosProcessados++;
         String sqlTitulo = "INSERT INTO titulo (idTitulo, title, original_title, original_language, overview, popularity, poster_path, release_date, vote_average, vote_count, episodes, seasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         Date data = null;
         String sqlVerificar = "SELECT COUNT(*) FROM titulo WHERE idTitulo = ?";
@@ -36,19 +35,7 @@ public class InserirTituloJDBC {
         }
 
         if (Integer.valueOf(0).equals(quantidade)) {
-            connection.update(sqlTitulo,
-                    titulo.getId(),
-                    titulo.getTitulo(),
-                    titulo.getTituloOrig(),
-                    titulo.getLinguagemOrig(),
-                    titulo.getSinopse(),
-                    titulo.getPopularidade(),
-                    titulo.getCamPoster(),
-                    data,
-                    titulo.getNota(),
-                    titulo.getQtdVotos(),
-                    episodes,
-                    seasons);
+            connection.update(sqlTitulo, titulo.getId(), titulo.getTitulo(), titulo.getTituloOrig(), titulo.getLinguagemOrig(), titulo.getSinopse(), titulo.getPopularidade(), titulo.getCamPoster(), data, titulo.getNota(), titulo.getQtdVotos(), episodes, seasons);
 
             salvarLog("Título inserido: " + titulo.getTitulo(), "SUCESSO", "InserirTituloJDBC", 3);
 
@@ -92,7 +79,7 @@ public class InserirTituloJDBC {
                     }
 
                     Integer idElenco = ids.get(0);
-                    String sqlRelacao = "INSERT INTO titulo_elenco (fkTitulo, fkElenco) VALUES (?, ?)";
+                    String sqlRelacao = "INSERT IGNORE INTO titulo_elenco (fkTitulo, fkElenco) VALUES (?, ?)";
                     connection.update(sqlRelacao, titulo.getId(), idElenco);
                 }
             }
@@ -111,7 +98,7 @@ public class InserirTituloJDBC {
                         salvarLog(msg, "FALHA", "InserirTituloJDBC", 4);
                     } else {
                         Integer idGenero = ids.get(0);
-                        String sqlRelacao = "INSERT INTO titulo_genero (fkTitulo, fkGenero) VALUES (?, ?)";
+                        String sqlRelacao = "INSERT IGNORE INTO titulo_genero (fkTitulo, fkGenero) VALUES (?, ?)";
                         connection.update(sqlRelacao, titulo.getId(), idGenero);
                     }
                 }
@@ -136,6 +123,7 @@ public class InserirTituloJDBC {
         String sqlLog = "INSERT INTO log_Java (msg, statusLog, created_by, source, typeLog) VALUES (?, ?, ?, ?, ?)";
         connection.update(sqlLog, msg, statusLog, "sistema", source, typeLog);
     }
+
 
     public int getFilmesInseridos() {
         return filmesInseridos;

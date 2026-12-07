@@ -1,3 +1,4 @@
+
 package school.sptech;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,6 +23,7 @@ public class Main {
     public static void main(String[] args) {
 
         Path arquivo = null;
+        Path arquivoReviews = null;
         int codigoSaida = 0;
         String eventKey = "poi-import-" + UUID.randomUUID();
 
@@ -36,6 +38,7 @@ public class Main {
             logConnection = connection;
 
             InserirTituloJDBC jdbc = banco.getInserirTitulo();
+            InserirReviewJDBC jdbcReview = new InserirReviewJDBC(connection);
 
             log("[INFO] Baixando catálogo do S3...");
             S3Provider s3Provider = new S3Provider();
@@ -48,14 +51,28 @@ public class Main {
             log("[INFO] Download do catálogo finalizado.");
 
             log("[INFO] Iniciando importação do catálogo de Filmes...");
-            LerFilmes.ler(jdbc, arquivo);
+//            LerFilmes.ler(jdbc, arquivo);
             System.out.println();
             log("[INFO] Importação do catálogo de Filmes finalizada.");
 
             log("[INFO] Iniciando importação do catálogo de Séries...");
-            LerSeries.ler(jdbc, arquivo);
+//            LerSeries.ler(jdbc, arquivo);
             System.out.println();
             log("[INFO] Importação do catálogo de Séries finalizada.");
+
+            log("[INFO] Baixando arquivo de reviews do S3...");
+
+            arquivoReviews = s3Provider.baixarArquivo(
+                    "s3-flixview-bd",
+                    "flixview_reviews.xlsx"
+            );
+
+            log("[INFO] Download das reviews finalizado.");
+
+            log("[INFO] Iniciando importação das reviews...");
+            LerReviews.ler(jdbcReview, arquivoReviews);
+            System.out.println();
+            log("[INFO] Importação das reviews finalizada.");
 
             log("[INFO] Processo finalizado com sucesso!");
 
@@ -68,7 +85,9 @@ public class Main {
                                 + "\"resultado\":\"Concluído com sucesso\","
                                 + "\"inseridos\":" + (jdbc.getFilmesInseridos() + jdbc.getSeriesInseridas()) + ","
                                 + "\"atualizados\":0,"
-                                + "\"processados\":" + jdbc.getTitulosProcessados()
+                                + "\"processados\":" + jdbc.getTitulosProcessados() + ","
+                                + "\"reviewsInseridas\":" + jdbcReview.getReviewsInseridas() + ","
+                                + "\"reviewsProcessadas\":" + jdbcReview.getReviewsProcessadas() + ","
                 );
 
             } catch (Exception erroEvento) {
@@ -84,7 +103,7 @@ public class Main {
             codigoSaida = 1;
 
             try {
-                logErro("[ERRO] Falha na importação do catálogo. Operação finalizada!");
+                logErro("[ERRO] Falha na importação do catálogo e das reviews. Operação finalizada!");
             } catch (Exception erroLog) {
                 System.err.println("[ERRO] Não foi possível registrar o erro no banco.");
             }
@@ -97,26 +116,32 @@ public class Main {
                         "FALHA_PROCESSAMENTO",
                         eventKey,
                         "\"dataHora\":\"" + escaparJson(LocalDateTime.now().toString()) + "\","
-                                + "\"etapa\":\"Importação do catálogo\","
+                                + "\"etapa\":\"Importação do catálogo e das reviews\","
                                 + "\"erro\":\"" + escaparJson(e.getMessage()) + "\","
                                 + "\"situacao\":\"Falha na importação\""
                 );
 
             } catch (Exception erroEvento) {
-
                 System.err.println("[ERRO] Não foi possível notificar a falha à API.");
                 erroEvento.printStackTrace();
             }
-
         } finally {
 
             if (arquivo != null) {
                 try {
                     Files.deleteIfExists(arquivo);
-                    log("[INFO] Arquivo temporário removido.");
+                    log("[INFO] Arquivo temporário do catálogo removido.");
                 } catch (Exception e) {
-                    System.err.println("[ERRO] Não foi possível remover o arquivo temporário: "
-                            + e.getMessage());
+                    System.err.println("[ERRO] Não foi possível remover o arquivo temporário: " + e.getMessage());
+                }
+            }
+
+            if (arquivoReviews != null) {
+                try {
+                    Files.deleteIfExists(arquivoReviews);
+                    log("[INFO] Arquivo temporário das reviews removido.");
+                } catch (Exception e) {
+                    System.err.println("[ERRO] Não foi possível remover o arquivo temporário das reviews: " + e.getMessage());
                 }
             }
         }
