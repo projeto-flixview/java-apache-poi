@@ -17,12 +17,18 @@ public class InserirTituloJDBC {
     }
 
     public void inserir(Titulos titulo) {
-        String sqlTitulo = "INSERT INTO titulo (idTitulo, title, original_title, original_language, overview, popularity, poster_path, release_date, vote_average, vote_count, episodes, seasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sqlTitulo = "INSERT INTO titulo (idTitulo, title, original_title, original_language, overview, popularity, poster_path, release_date, vote_average, vote_count, duration, episodes, seasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         Date data = null;
         String sqlVerificar = "SELECT COUNT(*) FROM titulo WHERE idTitulo = ?";
         Integer quantidade = connection.queryForObject(sqlVerificar, Integer.class, titulo.getId());
         Integer episodes = null;
         Integer seasons = null;
+        Integer duration = null;
+
+        if (titulo instanceof Filme) {
+            Filme filme = (Filme) titulo;
+            duration = converterContagem(filme.getDuracao());
+        }
 
         if (titulo instanceof Serie) {
             Serie serie = (Serie) titulo;
@@ -35,9 +41,23 @@ public class InserirTituloJDBC {
         }
 
         if (Integer.valueOf(0).equals(quantidade)) {
-            connection.update(sqlTitulo, titulo.getId(), titulo.getTitulo(), titulo.getTituloOrig(), titulo.getLinguagemOrig(), titulo.getSinopse(), titulo.getPopularidade(), titulo.getCamPoster(), data, titulo.getNota(), titulo.getQtdVotos(), episodes, seasons);
+            connection.update(sqlTitulo,
+                    titulo.getId(),
+                    titulo.getTitulo(),
+                    titulo.getTituloOrig(),
+                    titulo.getLinguagemOrig(),
+                    titulo.getSinopse(),
+                    titulo.getPopularidade(),
+                    titulo.getCamPoster(),
+                    data,
+                    titulo.getNota(),
+                    titulo.getQtdVotos(),
+                    duration,
+                    episodes,
+                    seasons
+            );
 
-            salvarLog("Título inserido: " + titulo.getTitulo(), "SUCESSO", "InserirTituloJDBC", 3);
+            salvarLog("[INFO] Título inserido: " + titulo.getTitulo(), "SUCESSO", "InserirTituloJDBC", 3);
 
             if (titulo.getDiretores() != null && !titulo.getDiretores().isBlank()) {
                 String[] diretores = titulo.getDiretores().split(",");
@@ -50,7 +70,7 @@ public class InserirTituloJDBC {
                     if (ids.isEmpty()){
                         String sqlNewDiretor = "INSERT INTO diretores (nome) VALUES (?)";
                         connection.update(sqlNewDiretor, nomeDiretor);
-                        String msg = "Diretor " + nomeDiretor + " inserido no banco";
+                        String msg = "[INFO] Diretor " + nomeDiretor + " inserido no banco";
                         Main.log(msg);
                         salvarLog(msg, "SUCESSO", "InserirTituloJDBC", 3);
                         ids = connection.queryForList(sqlDiretor, Integer.class, nomeDiretor);
@@ -72,7 +92,7 @@ public class InserirTituloJDBC {
                     if (ids.isEmpty()){
                         String sqlNewAtor = "INSERT INTO elenco (nome) VALUES (?)";
                         connection.update(sqlNewAtor, nomeAtor);
-                        String msg = "Ator " + nomeAtor + " inserido no banco";
+                        String msg = "[INFO] Ator " + nomeAtor + " inserido no banco";
                         Main.log(msg);
                         salvarLog(msg, "SUCESSO", "InserirTituloJDBC", 3);
                         ids = connection.queryForList(sqlAtor, Integer.class, nomeAtor);
@@ -93,7 +113,7 @@ public class InserirTituloJDBC {
                     List<Integer> ids = connection.queryForList(sqlGenero, Integer.class, nomeGenero);
                     if (ids.isEmpty()) {
                         System.out.println();
-                        String msg = "Gênero não encontrado no banco: " + nomeGenero;
+                        String msg = "[INFO] Gênero não encontrado no banco: " + nomeGenero;
                         Main.logErro(msg);
                         salvarLog(msg, "FALHA", "InserirTituloJDBC", 4);
                     } else {

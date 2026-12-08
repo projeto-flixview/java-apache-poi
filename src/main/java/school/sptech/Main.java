@@ -51,12 +51,12 @@ public class Main {
             log("[INFO] Download do catálogo finalizado.");
 
             log("[INFO] Iniciando importação do catálogo de Filmes...");
-//            LerFilmes.ler(jdbc, arquivo);
+            LerFilmes.ler(jdbc, arquivo);
             System.out.println();
             log("[INFO] Importação do catálogo de Filmes finalizada.");
 
             log("[INFO] Iniciando importação do catálogo de Séries...");
-//            LerSeries.ler(jdbc, arquivo);
+            LerSeries.ler(jdbc, arquivo);
             System.out.println();
             log("[INFO] Importação do catálogo de Séries finalizada.");
 
